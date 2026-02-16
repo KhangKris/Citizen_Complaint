@@ -1,50 +1,56 @@
-# Welcome to your Expo app 👋
+# Smart City Citizen Report System
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A complete full-stack solution for intelligent city management using FastAPI, SQLite, and React Native (Expo).
 
-## Get started
+## Project Structure
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+smart-city-app/
+│
+├── mobile/        (React Native app)
+│   ├── app/       (Expo Router screens)
+│   ├── context/   (State management)
+│   └── services/  (API client)
+│
+├── server/        (FastAPI backend)
+│   ├── main.py    (Endpoints)
+│   ├── models.py  (SQLAlchemy models)
+│   └── ai_engine.py (NLP Logic)
+│
+└── requirements.txt (Python dependencies)
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Features
 
-## Learn more
+- **AI Classification**: Automatically categorizes reports into Infrastructure, Lighting, Environment, Traffic, Public Safety, or Other.
+- **Emergency Detection**: Scans for keywords (fire, accident, etc.) in English and Vietnamese to assign high priority.
+- **Duplicate Detection**: Uses semantic similarity to flag potential duplicate reports.
+- **IoT-Ready Dashboard**: Admin dashboard with real-time stats and report management.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Installation
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### 1. Backend Setup
+```bash
+# Navigate to root
+pip install -r server/requirements.txt
+python3 -m uvicorn server.main:app --reload
+```
 
-## Join the community
+### 2. Mobile Setup
+```bash
+cd mobile
+npm install
+npx expo start
+```
 
-Join our community of developers creating universal apps.
+## How to Run Locally
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+1. Start the FastAPI server first. It will download the necessary AI models on the first run.
+2. Ensure the `API_URL` in `mobile/services/api.js` matches your server's address (default is `http://127.0.0.1:8000`).
+3. Run the Expo app and open it in your preferred environment (iOS, Android, or Web).
+
+## Tech Stack
+
+- **Frontend**: React Native, Expo, Axios, Context API.
+- **Backend**: FastAPI, SQLite, SQLAlchemy.
+- **AI**: HuggingFace Transformers (BART for classification), Sentence-Transformers for similarity.
