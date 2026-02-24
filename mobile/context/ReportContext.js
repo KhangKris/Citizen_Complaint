@@ -1,5 +1,6 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
-import { reportService } from '../services/api';
+import React, { createContext, useState, useContext } from 'react';
+import { reportService } from '../services/reportService';
+import { useAuth } from './AuthContext';
 
 const ReportContext = createContext();
 
@@ -7,11 +8,18 @@ export const ReportProvider = ({ children }) => {
     const [reports, setReports] = useState([]);
     const [loading, setLoading] = useState(false);
     const [stats, setStats] = useState({});
+    const { user } = useAuth();
 
     const fetchReports = async (filters = {}) => {
+        if (!user) return;
         setLoading(true);
         try {
-            const data = await reportService.getReports(filters);
+            let data;
+            if (user.role === 'admin') {
+                data = await reportService.getAllReports(filters.category || null);
+            } else {
+                data = await reportService.getMyReports(user.uid);
+            }
             setReports(data);
         } catch (error) {
             console.error('Error fetching reports:', error);
@@ -30,11 +38,13 @@ export const ReportProvider = ({ children }) => {
     };
 
     const submitReport = async (reportData) => {
+        if (!user) throw new Error('Not authenticated');
         setLoading(true);
         try {
-            const newReport = await reportService.createReport(reportData);
-            setReports((prev) => [newReport, ...prev]);
-            return newReport;
+            const result = await reportService.createReport(user.uid, reportData);
+            // Optimistically add new report at front of list
+            setReports((prev) => [{ ...reportData, ...result }, ...prev]);
+            return result;
         } catch (error) {
             console.error('Error submitting report:', error);
             throw error;
@@ -43,9 +53,9 @@ export const ReportProvider = ({ children }) => {
         }
     };
 
-    const updateReportStatus = async (id, status, assigned_department) => {
+    const updateReportStatus = async (id, status, assignedDepartment) => {
         try {
-            const updated = await reportService.updateReport(id, { status, assigned_department });
+            const updated = await reportService.updateReport(id, { status, assignedDepartment });
             setReports((prev) => prev.map((r) => (r.id === id ? updated : r)));
             return updated;
         } catch (error) {
@@ -54,12 +64,19 @@ export const ReportProvider = ({ children }) => {
         }
     };
 
+    // Derived: count of my active reports and high-priority reports
+    const statistics = {
+        active: reports.filter((r) => r.status !== 'resolved').length,
+        highPriority: reports.filter((r) => r.priority === 'High').length,
+    };
+
     return (
         <ReportContext.Provider
             value={{
                 reports,
                 loading,
                 stats,
+                statistics,
                 fetchReports,
                 fetchStats,
                 submitReport,

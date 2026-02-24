@@ -2,25 +2,25 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert, SafeAreaView } from 'react-native';
 import { useRouter, Link } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
-import { Shield, User, Lock } from 'lucide-react-native';
+import { Shield, Mail, Lock } from 'lucide-react-native';
 
 export default function LoginScreen() {
-    const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
     const router = useRouter();
 
     const handleLogin = async () => {
-        if (!username || !password) {
-            Alert.alert('Error', 'Please enter username and password');
+        if (!email || !password) {
+            Alert.alert('Error', 'Please enter your email and password');
             return;
         }
         setLoading(true);
         try {
-            await login(username, password);
-        } catch (error) {
-            Alert.alert('Login Failed', 'Incorrect username or password');
+            await login(email, password);
+        } catch (error: any) {
+            Alert.alert('Login Failed', error?.message || 'Incorrect email or password');
         } finally {
             setLoading(false);
         }
@@ -39,13 +39,14 @@ export default function LoginScreen() {
 
                 <View style={styles.form}>
                     <View style={styles.inputContainer}>
-                        <User color="#64748b" size={20} style={styles.inputIcon} />
+                        <Mail color="#64748b" size={20} style={styles.inputIcon} />
                         <TextInput
                             style={styles.input}
-                            placeholder="Username"
-                            value={username}
-                            onChangeText={setUsername}
+                            placeholder="Email"
+                            value={email}
+                            onChangeText={setEmail}
                             autoCapitalize="none"
+                            keyboardType="email-address"
                         />
                     </View>
 

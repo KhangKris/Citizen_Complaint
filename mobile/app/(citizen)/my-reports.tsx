@@ -34,6 +34,12 @@ export default function MyReportsScreen() {
         }
     };
 
+    const formatDate = (val: any) => {
+        if (!val) return '—';
+        const d = val?.toDate ? val.toDate() : new Date(val);
+        return d.toLocaleDateString();
+    };
+
     const renderReportItem = ({ item }: { item: any }) => (
         <TouchableOpacity
             style={styles.reportItem}
@@ -43,18 +49,18 @@ export default function MyReportsScreen() {
                 <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(item.priority) }]}>
                     <Text style={styles.priorityText}>{item.priority?.toUpperCase()}</Text>
                 </View>
-                <Text style={styles.dateText}>{new Date(item.created_at).toLocaleDateString()}</Text>
+                <Text style={styles.dateText}>{formatDate(item.createdAt)}</Text>
             </View>
 
             <Text style={styles.reportTitle} numberOfLines={1}>{item.title}</Text>
-            <Text style={styles.reportLocation} numberOfLines={1}>📍 {item.semantic_location}</Text>
+            <Text style={styles.reportLocation} numberOfLines={1}>📍 {item.semanticLocation}</Text>
 
             <View style={styles.itemFooter}>
                 <View style={styles.statusContainer}>
                     {getStatusIcon(item.status)}
                     <Text style={styles.statusText}>{item.status?.replace('_', ' ').toUpperCase()}</Text>
                 </View>
-                <Text style={styles.categoryText}>{item.ai_category}</Text>
+                <Text style={styles.categoryText}>{item.aiCategory}</Text>
                 <ChevronRight size={20} color="#cbd5e1" />
             </View>
         </TouchableOpacity>

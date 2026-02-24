@@ -2,24 +2,25 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert, SafeAreaView } from 'react-native';
 import { useRouter, Link } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
-import { Shield, User, Lock, Users } from 'lucide-react-native';
+import { Shield, User, Lock, Mail } from 'lucide-react-native';
 
 export default function RegisterScreen() {
     const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const { register } = useAuth();
 
     const handleRegister = async () => {
-        if (!username || !password) {
+        if (!username || !email || !password) {
             Alert.alert('Error', 'Please fill in all fields');
             return;
         }
         setLoading(true);
         try {
-            await register(username, password);
-        } catch (error) {
-            Alert.alert('Registration Failed', 'Username may already be taken');
+            await register(email, password, username);
+        } catch (error: any) {
+            Alert.alert('Registration Failed', error?.message || 'Could not create account');
         } finally {
             setLoading(false);
         }
@@ -42,6 +43,18 @@ export default function RegisterScreen() {
                             value={username}
                             onChangeText={setUsername}
                             autoCapitalize="none"
+                        />
+                    </View>
+
+                    <View style={styles.inputContainer}>
+                        <Mail color="#64748b" size={20} style={styles.inputIcon} />
+                        <TextInput
+                            style={styles.input}
+                            placeholder="Email"
+                            value={email}
+                            onChangeText={setEmail}
+                            autoCapitalize="none"
+                            keyboardType="email-address"
                         />
                     </View>
 

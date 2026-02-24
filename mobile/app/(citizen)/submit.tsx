@@ -7,6 +7,8 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { Camera, MapPin, Send, X, Tag, CheckCircle2, ChevronRight } from 'lucide-react-native';
+import CommonMap from '../../components/CommonMap';
+import { googleMapsService } from '../../services/googleMapsService';
 import { useReports } from '../../context/ReportContext';
 import { useAuth } from '../../context/AuthContext';
 
@@ -24,6 +26,7 @@ export default function SubmitReportScreen() {
     const [userCategory, setUserCategory] = useState('Other');
     const [locLoading, setLocLoading] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
+    const [region, setRegion] = useState<any>(null);
 
     useEffect(() => {
         (async () => {
@@ -52,20 +55,49 @@ export default function SubmitReportScreen() {
         setLocLoading(true);
         try {
             let currentLoc = await Location.getCurrentPositionAsync({});
-            setLocation(currentLoc.coords);
-
-            // Reverse geocoding for semantic location
-            let reverse = await Location.reverseGeocodeAsync({
-                latitude: currentLoc.coords.latitude,
-                longitude: currentLoc.coords.longitude
+            const coords = currentLoc.coords;
+            setLocation(coords);
+            setRegion({
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                latitudeDelta: 0.005,
+                longitudeDelta: 0.005,
             });
 
-            if (reverse.length > 0) {
-                const place = reverse[0];
-                setSemanticLocation(`${place.street || ''} ${place.name || ''}, ${place.city || ''}`);
-            }
+            // Reverse geocoding for semantic location using Google API
+            const address = await googleMapsService.reverseGeocode(coords.latitude, coords.longitude);
+            setSemanticLocation(address);
         } catch (error) {
             Alert.alert('Error', 'Could not get current location.');
+        } finally {
+            setLocLoading(false);
+        }
+    };
+
+    const handleAddressSearch = async () => {
+        if (!semanticLocation.trim()) return;
+        setLocLoading(true);
+        try {
+            const coords = await googleMapsService.geocode(semanticLocation);
+            if (coords) {
+                setLocation({
+                    ...coords,
+                    altitude: null,
+                    accuracy: null,
+                    altitudeAccuracy: null,
+                    heading: null,
+                    speed: null
+                });
+                setRegion({
+                    ...coords,
+                    latitudeDelta: 0.005,
+                    longitudeDelta: 0.005,
+                });
+            } else {
+                Alert.alert('Not Found', 'Could not find that location on the map.');
+            }
+        } catch (error) {
+            Alert.alert('Error', 'Search failed. Please try again.');
         } finally {
             setLocLoading(false);
         }
@@ -82,12 +114,12 @@ export default function SubmitReportScreen() {
                 title,
                 description,
                 location: {
-                    type: "Point",
-                    coordinates: [location.longitude, location.latitude]
+                    latitude: location.latitude,
+                    longitude: location.longitude,
                 },
-                semantic_location: semanticLocation,
-                user_category: userCategory,
-                image_url: image || "https://images.unsplash.com/photo-1541888946425-d81bb19240f5?auto=format&fit=crop&w=800&q=80",
+                semanticLocation,
+                userCategory,
+                imageUrl: image || null,
             };
 
             await submitReport(reportData);
@@ -167,19 +199,84 @@ export default function SubmitReportScreen() {
                         {locLoading ? <ActivityIndicator color="#fff" /> : <MapPin color="#fff" size={20} />}
                         <Text style={styles.buttonText}>Get GPS Location</Text>
                     </TouchableOpacity>
-                    {location && (
-                        <View style={styles.locDisplay}>
-                            <Text style={styles.locText}>Lat: {location.latitude.toFixed(4)}, Lon: {location.longitude.toFixed(4)}</Text>
-                        </View>
-                    )}
                 </View>
 
-                <TextInput
-                    style={styles.input}
-                    placeholder="Manual location description"
-                    value={semanticLocation}
-                    onChangeText={setSemanticLocation}
-                />
+                {location && region && (
+                    <View style={styles.mapWrapperOuter}>
+                        <Text style={styles.helperText}>Drag the pin to the exact location</Text>
+                        <CommonMap
+                            style={styles.map}
+                            region={region}
+                            onRegionChangeComplete={async (newRegion) => {
+                                setRegion(newRegion);
+                                const coords = {
+                                    latitude: newRegion.latitude,
+                                    longitude: newRegion.longitude,
+                                    altitude: null,
+                                    accuracy: null,
+                                    altitudeAccuracy: null,
+                                    heading: null,
+                                    speed: null
+                                };
+                                setLocation(coords);
+
+                                // Automatically update address based on map center
+                                const address = await googleMapsService.reverseGeocode(newRegion.latitude, newRegion.longitude);
+                                setSemanticLocation(address);
+                            }}
+                            draggable
+                            markerCoordinate={{
+                                latitude: location.latitude,
+                                longitude: location.longitude,
+                            }}
+                            onMarkerDragEnd={async (e) => {
+                                const newCoords = e.nativeEvent.coordinate;
+                                setLocation(prev => prev ? { ...prev, ...newCoords } : {
+                                    latitude: newCoords.latitude,
+                                    longitude: newCoords.longitude,
+                                    altitude: null,
+                                    accuracy: null,
+                                    altitudeAccuracy: null,
+                                    heading: null,
+                                    speed: null
+                                });
+
+                                // Update semantic location on drag
+                                const address = await googleMapsService.reverseGeocode(newCoords.latitude, newCoords.longitude);
+                                setSemanticLocation(address);
+                            }}
+                            title="Selected Location"
+                            description="Drag map or pin to refine"
+                        />
+                        <View style={styles.centerMarkerPointer}>
+                            <View style={styles.pointerDot} />
+                        </View>
+                        <View style={styles.locDisplay}>
+                            <Text style={styles.locText}>Lat: {location.latitude.toFixed(6)}, Lon: {location.longitude.toFixed(6)}</Text>
+                        </View>
+                    </View>
+                )}
+
+                <View style={styles.searchContainer}>
+                    <TextInput
+                        style={[styles.input, { flex: 1 }]}
+                        placeholder="Type address (Street, District, Vietnam)"
+                        value={semanticLocation}
+                        onChangeText={setSemanticLocation}
+                    />
+                    <TouchableOpacity
+                        style={styles.searchButton}
+                        onPress={handleAddressSearch}
+                        disabled={locLoading}
+                    >
+                        {locLoading ? <ActivityIndicator color="#fff" size="small" /> : (
+                            <View style={styles.searchButtonContent}>
+                                <MapPin color="#fff" size={16} />
+                                <Text style={styles.searchButtonText}>Find</Text>
+                            </View>
+                        )}
+                    </TouchableOpacity>
+                </View>
 
                 <Text style={styles.label}>Select Category</Text>
                 <View style={styles.categoryContainer}>
@@ -261,6 +358,65 @@ const styles = StyleSheet.create({
     textArea: {
         height: 100,
         textAlignVertical: 'top',
+    },
+    searchContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 5,
+    },
+    searchButton: {
+        backgroundColor: '#3b82f6',
+        paddingVertical: 15,
+        paddingHorizontal: 15,
+        borderRadius: 12,
+        marginLeft: 10,
+        minWidth: 80,
+    },
+    searchButtonContent: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    searchButtonText: {
+        color: '#fff',
+        fontWeight: 'bold',
+        marginLeft: 5,
+        fontSize: 14,
+    },
+    mapWrapperOuter: {
+        marginBottom: 15,
+    },
+    helperText: {
+        fontSize: 12,
+        color: '#64748b',
+        marginBottom: 8,
+        fontStyle: 'italic',
+    },
+    map: {
+        width: '100%',
+        height: 200,
+        borderRadius: 16,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: '#e2e8f0',
+    },
+    centerMarkerPointer: {
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        marginTop: -10, // Adjust based on icon size
+        marginLeft: -10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+    },
+    pointerDot: {
+        width: 6,
+        height: 6,
+        backgroundColor: '#3b82f6',
+        borderRadius: 3,
+        borderWidth: 1,
+        borderColor: '#fff',
     },
     locationContainer: {
         flexDirection: 'row',

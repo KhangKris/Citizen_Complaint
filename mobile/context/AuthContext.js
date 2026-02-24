@@ -1,8 +1,13 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import axios from 'axios';
-import { API_URL } from '../services/api';
+import {
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    signOut,
+    onAuthStateChanged,
+} from 'firebase/auth';
+import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { auth, db } from '../config/firebase';
 
 const AuthContext = createContext();
 
@@ -12,60 +17,71 @@ export const AuthProvider = ({ children }) => {
     const router = useRouter();
 
     useEffect(() => {
-        loadUser();
+        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+            if (firebaseUser) {
+                // Fetch the Firestore user profile to get role + username
+                const docSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
+                const profile = docSnap.exists() ? docSnap.data() : {};
+                setUser({
+                    uid: firebaseUser.uid,
+                    email: firebaseUser.email,
+                    username: profile.username || firebaseUser.email,
+                    role: profile.role || 'citizen',
+                });
+            } else {
+                setUser(null);
+            }
+            setLoading(false);
+        });
+        return unsubscribe;
     }, []);
 
-    const loadUser = async () => {
-        try {
-            const storedUser = await AsyncStorage.getItem('user');
-            if (storedUser) {
-                setUser(JSON.parse(storedUser));
-            }
-        } catch (error) {
-            console.error('Failed to load user:', error);
-        } finally {
-            setLoading(false);
+    const login = async (email, password) => {
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        const firebaseUser = credential.user;
+
+        const docSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
+        const profile = docSnap.exists() ? docSnap.data() : {};
+        const role = profile.role || 'citizen';
+
+        const userData = {
+            uid: firebaseUser.uid,
+            email: firebaseUser.email,
+            username: profile.username || firebaseUser.email,
+            role,
+        };
+        setUser(userData);
+
+        if (role === 'admin') {
+            router.replace('/(admin)/dashboard');
+        } else {
+            router.replace('/(citizen)/home');
         }
     };
 
-    const login = async (username, password) => {
-        try {
-            const body = `username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}`;
+    const register = async (email, password, username, fullName = '', phone = '') => {
+        // 1. Create Firebase Auth account
+        const credential = await createUserWithEmailAndPassword(auth, email, password);
+        const { uid } = credential.user;
 
-            const response = await axios.post(`${API_URL}/auth/login`, body, {
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
-            });
+        // 2. Create Firestore user profile doc
+        await setDoc(doc(db, 'users', uid), {
+            uid,
+            username: username || email,
+            fullName: fullName || '',
+            email,
+            phone: phone || '',
+            role: 'citizen',
+            isActive: true,
+            createdAt: serverTimestamp(),
+        });
 
-            const { access_token, role } = response.data;
-            const userData = { username, access_token, role };
-
-            await AsyncStorage.setItem('user', JSON.stringify(userData));
-            setUser(userData);
-
-            // Redirect based on role
-            if (role === 'admin') {
-                router.replace('/(admin)/dashboard');
-            } else {
-                router.replace('/(citizen)/home');
-            }
-        } catch (error) {
-            console.error('Login error:', error);
-            throw error;
-        }
-    };
-
-    const register = async (username, password) => {
-        try {
-            await axios.post(`${API_URL}/auth/register`, { username, password });
-            await login(username, password);
-        } catch (error) {
-            console.error('Registration error:', error);
-            throw error;
-        }
+        // 3. Sign in (onAuthStateChanged will pick up the new user)
+        await login(email, password);
     };
 
     const logout = async () => {
-        await AsyncStorage.removeItem('user');
+        await signOut(auth);
         setUser(null);
         router.replace('/(auth)/login');
     };
